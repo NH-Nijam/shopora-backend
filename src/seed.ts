@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import * as dns from 'dns';
 import * as bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
@@ -7,6 +8,11 @@ import {
 } from './models/schemas';
 
 const img = (id: string) => `https://images.unsplash.com/${id}?w=900&q=80&auto=format&fit=crop`;
+
+// The seed runs outside Nest, so ConfigModule doesn't load .env for us.
+try { process.loadEnvFile(); } catch { /* no .env file: use the existing environment */ }
+// Same resolvers as main.ts, needed for mongodb+srv:// URIs on some networks.
+dns.setServers((process.env.DNS_SERVERS || '8.8.8.8,1.1.1.1').split(',').map((s) => s.trim()));
 
 async function main() {
   const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/shopora';
@@ -19,6 +25,11 @@ async function main() {
   const Order = mongoose.model('Order', OrderSchema);
   const Coupon = mongoose.model('Coupon', CouponSchema);
   const Review = mongoose.model('Review', ReviewSchema);
+
+  // Seeding wipes these collections, so never do it to a database in use by accident.
+  if (!process.argv.includes('--force') && (await User.exists({}))) {
+    throw new Error('Database already has users. Run "npm run seed -- --force" to DELETE all data and re-seed.');
+  }
 
   await Promise.all([User, Plan, Shop, Category, Product, Order, Coupon, Review].map((m) => m.deleteMany({} as any)));
 
